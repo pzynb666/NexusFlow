@@ -1,8 +1,10 @@
 import json
 import time
 import uuid
+import logging
 
 from dataclasses import dataclass, field
+
 from pathlib import Path
 
 import httpx
@@ -23,10 +25,18 @@ class ModelResult:
     request_id: str
     model: str
     text: str
+
     prompt_tokens: int | None
+
     completion_tokens: int | None
+
     latency_ms: float
+
     finish_reason: str | None
+
+    tool_calls: list[dict] = field(
+        default_factory=list
+    )
 
 
 class ModelGateway:
@@ -35,21 +45,28 @@ class ModelGateway:
         self,
         config: ModelConfig,
         client: httpx.AsyncClient,
-        log_path: Path = Path("logs/model_calls.jsonl")
+        log_path: Path = Path(
+            "logs/model_calls.jsonl"
+        )
     ):
 
         self.config = config
+
         self.client = client
+
         self.log_path = log_path
 
     async def chat(
-        self,
-        messages: list[dict],
-        max_tokens: int = 256,
-        temperature: float = 0.2
-    ) -> ModelResult:
+            self,
+            messages: list[dict],
+            max_tokens: int = 256,
+            temperature: float = 0.2,
+            tools: list[dict] | None = None,
+            response_format: dict | None = None
+    ):
 
         request_id = uuid.uuid4().hex
+
         start = time.perf_counter()
 
         record = {
@@ -58,6 +75,22 @@ class ModelGateway:
             "model": self.config.model,
             "status": "error"
         }
+
+        payload = {
+            "model": self.config.model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+            "stream": False
+        }
+
+        if response_format is not None:
+            payload["response_format"] = response_format
+        if tools:
+
+            payload["tools"] = tools
+
+            payload["tool_choice"] = "auto"
 
         try:
 
@@ -70,41 +103,52 @@ class ModelGateway:
                         f"Bearer {self.config.api_key}"
                 },
 
-                json={
-                    "model": self.config.model,
-                    "messages": messages,
-                    "temperature": temperature,
-                    "max_tokens": max_tokens,
-                    "stream": False
-                }
+                json=payload
             )
 
             response.raise_for_status()
 
             data = response.json()
+
             choice = data["choices"][0]
+
+            message = choice["message"]
+
             usage = data.get("usage") or {}
 
-            content = choice["message"]["content"]
+            tool_calls = message.get("tool_calls") or []
+
+            content = message.get("content")
+
+            if content is None and tool_calls:
+
+                content = ""
 
             if not isinstance(content, str):
-                raise ValueError("模型没有返回有效文本")
+
+                raise ValueError("无效模型响应")
 
             result = ModelResult(
                 request_id=request_id,
                 model=data.get("model", self.config.model),
                 text=content,
                 prompt_tokens=usage.get("prompt_tokens"),
-                completion_tokens=usage.get("completion_tokens"),
-                latency_ms=(time.perf_counter() - start) * 1000,
-                finish_reason=choice.get("finish_reason")
+                completion_tokens=usage.get(
+                    "completion_tokens"
+                ),
+                latency_ms=(
+                    time.perf_counter() - start
+                ) * 1000,
+                finish_reason=choice.get("finish_reason"),
+                tool_calls=tool_calls
             )
 
             record.update({
                 "status": "success",
                 "prompt_tokens": result.prompt_tokens,
                 "completion_tokens": result.completion_tokens,
-                "finish_reason": result.finish_reason
+                "finish_reason": result.finish_reason,
+                "tool_call_count": len(tool_calls)
             })
 
             return result
@@ -118,22 +162,33 @@ class ModelGateway:
         finally:
 
             record["latency_ms"] = round(
-                (time.perf_counter() - start) * 1000,
+                (
+                    time.perf_counter() - start
+                ) * 1000,
                 2
             )
 
-            self.log_path.parent.mkdir(
-                parents=True,
-                exist_ok=True
-            )
+            try:
 
-            with self.log_path.open(
-                "a", encoding="utf-8"
-            ) as file:
+                self.log_path.parent.mkdir(
+                    parents=True,
+                    exist_ok=True
+                )
 
-                file.write(
-                    json.dumps(
-                        record,
-                        ensure_ascii=False
-                    ) + "\n"
+                with self.log_path.open(
+                    "a",
+                    encoding="utf-8"
+                ) as file:
+
+                    file.write(
+                        json.dumps(
+                            record,
+                            ensure_ascii=False
+                        ) + "\n"
+                    )
+
+            except OSError:
+
+                logging.warning(
+                    "模型调用日志写入失败"
                 )
