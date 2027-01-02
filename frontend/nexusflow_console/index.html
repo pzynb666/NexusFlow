@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>NexusFlow Agent Console</title>
+
+    <link
+        rel="stylesheet"
+        href="/static/style.css"
+    >
+
+</head>
+
+<body>
+
+<header class="topbar">
+
+    <div class="brand">
+
+        <div class="brand-icon">N</div>
+
+        <div>
+            <h1>NexusFlow</h1>
+            <span>Agent Workflow Console</span>
+        </div>
+
+    </div>
+
+    <div id="connection" class="connection">
+        正在连接
+    </div>
+
+</header>
+
+<main class="workspace">
+
+    <aside class="sidebar">
+
+        <section class="panel">
+
+            <h2>创建工作流</h2>
+
+            <form id="run-form">
+
+                <label for="goal">任务目标</label>
+
+                <textarea id="goal" required
+                >请核对订单支付情况</textarea>
+
+                <label for="orders">
+                    订单金额（分，逗号分隔）
+                </label>
+
+                <input
+                    id="orders"
+                    value="10000,14000"
+                    required
+                >
+
+                <label for="paid">
+                    实际支付金额（分）
+                </label>
+
+                <input
+                    id="paid"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value="22000"
+                    required
+                >
+
+                <label for="budget">
+                    预算（微元）
+                </label>
+
+                <input
+                    id="budget"
+                    type="number"
+                    min="1"
+                    step="1"
+                    value="100000"
+                    required
+                >
+
+                <label for="mode">模型模式</label>
+
+                <select id="mode">
+
+                    <option value="mock">
+                        Mock 模拟模型
+                    </option>
+
+                    <option value="live">
+                        vLLM 真实模型
+                    </option>
+
+                </select>
+
+                <label for="fault">故障注入</label>
+
+                <select id="fault">
+
+                    <option value="none">
+                        正常执行
+                    </option>
+
+                    <option value="fail_once">
+                        模拟一次局部故障
+                    </option>
+
+                </select>
+
+                <button
+                    id="submit"
+                    class="primary"
+                    type="submit"
+                >
+                    执行工作流
+                </button>
+
+            </form>
+
+            <p id="notice" role="status"></p>
+
+        </section>
+
+        <section class="panel">
+
+            <div class="panel-heading">
+
+                <h2>历史任务</h2>
+
+                <button id="refresh-list" class="small">
+                    刷新
+                </button>
+
+            </div>
+
+            <div id="run-list">
+                暂无任务
+            </div>
+
+        </section>
+
+    </aside>
+
+    <section class="content">
+
+        <div class="run-header">
+
+            <div>
+
+                <h2>执行监控</h2>
+
+                <div id="run-id">
+                    尚未选择工作流
+                </div>
+
+            </div>
+
+            <span id="status" class="badge">
+                未选择
+            </span>
+
+        </div>
+
+        <div class="metrics">
+
+            <article class="metric">
+
+                <span>模型调用</span>
+
+                <strong id="model-calls">—</strong>
+
+            </article>
+
+            <article class="metric">
+
+                <span>已保存任务</span>
+
+                <strong id="task-count">—</strong>
+
+            </article>
+
+            <article class="metric">
+
+                <span>已知 Token</span>
+
+                <strong id="tokens">—</strong>
+
+            </article>
+
+            <article class="metric">
+
+                <span>预算剩余（微元）</span>
+
+                <strong id="remaining">—</strong>
+
+            </article>
+
+        </div>
+
+        <section class="panel">
+
+            <div class="panel-heading">
+
+                <div>
+
+                    <h2>任务依赖图</h2>
+
+                    <span id="phase">
+                        等待工作流规划
+                    </span>
+
+                </div>
+
+                <button
+                    id="resume"
+                    class="secondary"
+                    disabled
+                >
+                    恢复工作流
+                </button>
+
+            </div>
+
+            <div class="legend">
+
+                <span class="legend-saved">
+                    已持久化
+                </span>
+
+                <span class="legend-pending">
+                    未确认
+                </span>
+
+                <span class="legend-failed">
+                    失败
+                </span>
+
+            </div>
+
+            <div class="graph-scroll">
+
+                <div id="graph-stage">
+
+                    <svg
+                        id="graph-edges"
+                        aria-hidden="true"
+                    ></svg>
+
+                    <div id="graph-nodes">
+
+                        等待任务规划
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+        <section class="panel">
+
+            <div class="panel-heading">
+
+                <h2>实时执行事件</h2>
+
+                <button id="clear-log" class="small">
+
+                    清空显示
+
+                </button>
+
+            </div>
+
+            <pre id="event-log">等待执行事件...</pre>
+
+        </section>
+
+        <section class="panel">
+
+            <h2>最终执行结果</h2>
+
+            <pre id="result">尚未完成工作流</pre>
+
+        </section>
+
+    </section>
+
+</main>
+
+<script src="/static/app.js" defer></script>
+
+</body>
+</html>

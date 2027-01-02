@@ -1,10 +1,8 @@
 import asyncio
-
 from decimal import Decimal, ROUND_CEILING
 
 
 class BudgetExceeded(RuntimeError):
-
     pass
 
 
@@ -14,21 +12,30 @@ def estimate_cost(
     input_price,
     output_price
 ):
+    # 单价：元 / 百万 Token
+    # 返回值：整数微元
 
-    # 返回微元：1元 = 1000000微元
-    # 单价为元/百万Token
+    values = [
+        Decimal(str(input_tokens)),
+        Decimal(str(output_tokens)),
+        Decimal(str(input_price)),
+        Decimal(str(output_price))
+    ]
+
+    if any(
+        not x.is_finite() or x < 0
+        for x in values
+    ):
+        raise ValueError("Token和价格必须非负")
 
     cost = (
-        Decimal(input_tokens) * Decimal(str(input_price))
-        +
-        Decimal(output_tokens) * Decimal(str(output_price))
+        values[0] * values[2]
+        + values[1] * values[3]
     )
 
-    return int(
-        cost.to_integral_value(
-            rounding=ROUND_CEILING
-        )
-    )
+    return int(cost.to_integral_value(
+        rounding=ROUND_CEILING
+    ))
 
 
 class BudgetManager:
@@ -36,15 +43,11 @@ class BudgetManager:
     def __init__(self, limit):
 
         if limit < 0:
-
             raise ValueError("预算不能为负数")
 
         self.limit = limit
-
         self.spent = 0
-
         self.reserved = 0
-
         self.halted = False
 
         self.lock = asyncio.Lock()
@@ -61,17 +64,14 @@ class BudgetManager:
     async def reserve(self, amount):
 
         if amount < 0:
-
-            raise ValueError("预留不能为负")
+            raise ValueError("预留金额不能为负数")
 
         async with self.lock:
 
             if self.halted:
-
                 return False
 
             if amount > self.remaining:
-
                 return False
 
             self.reserved += amount
@@ -86,15 +86,21 @@ class BudgetManager:
 
         async with self.lock:
 
-            self.reserved -= reserved_amount
+            if (
+                reserved_amount < 0
+                or actual_amount < 0
+                or reserved_amount > self.reserved
+            ):
+                raise ValueError("无效预算结算")
 
+            self.reserved -= reserved_amount
             self.spent += actual_amount
 
+            # 实际费用超出估算时，暂停后续调用
             if (
                 actual_amount > reserved_amount
                 or self.remaining < 0
             ):
-
                 self.halted = True
 
     def snapshot(self):

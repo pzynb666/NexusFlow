@@ -4,7 +4,6 @@ import uuid
 import logging
 
 from dataclasses import dataclass, field
-
 from pathlib import Path
 
 import httpx
@@ -16,6 +15,7 @@ class ModelConfig:
     provider: str
     base_url: str
     model: str
+
     api_key: str = field(repr=False)
 
 
@@ -27,11 +27,9 @@ class ModelResult:
     text: str
 
     prompt_tokens: int | None
-
     completion_tokens: int | None
 
     latency_ms: float
-
     finish_reason: str | None
 
     tool_calls: list[dict] = field(
@@ -43,26 +41,24 @@ class ModelGateway:
 
     def __init__(
         self,
-        config: ModelConfig,
-        client: httpx.AsyncClient,
-        log_path: Path = Path(
-            "logs/model_calls.jsonl"
-        )
+        config,
+        client,
+        log_path=Path("logs/model_calls.jsonl")
     ):
 
         self.config = config
 
         self.client = client
 
-        self.log_path = log_path
+        self.log_path = Path(log_path)
 
     async def chat(
-            self,
-            messages: list[dict],
-            max_tokens: int = 256,
-            temperature: float = 0.2,
-            tools: list[dict] | None = None,
-            response_format: dict | None = None
+        self,
+        messages,
+        max_tokens=256,
+        temperature=0.2,
+        tools=None,
+        response_format=None
     ):
 
         request_id = uuid.uuid4().hex
@@ -79,18 +75,22 @@ class ModelGateway:
         payload = {
             "model": self.config.model,
             "messages": messages,
-            "temperature": temperature,
             "max_tokens": max_tokens,
+            "temperature": temperature,
             "stream": False
         }
 
-        if response_format is not None:
-            payload["response_format"] = response_format
         if tools:
 
             payload["tools"] = tools
 
             payload["tool_choice"] = "auto"
+
+        if response_format is not None:
+
+            payload["response_format"] = (
+                response_format
+            )
 
         try:
 
@@ -116,7 +116,9 @@ class ModelGateway:
 
             usage = data.get("usage") or {}
 
-            tool_calls = message.get("tool_calls") or []
+            tool_calls = (
+                message.get("tool_calls") or []
+            )
 
             content = message.get("content")
 
@@ -130,41 +132,55 @@ class ModelGateway:
 
             result = ModelResult(
                 request_id=request_id,
-                model=data.get("model", self.config.model),
+                model=data.get(
+                    "model",
+                    self.config.model
+                ),
                 text=content,
-                prompt_tokens=usage.get("prompt_tokens"),
+                prompt_tokens=usage.get(
+                    "prompt_tokens"
+                ),
                 completion_tokens=usage.get(
                     "completion_tokens"
                 ),
                 latency_ms=(
                     time.perf_counter() - start
                 ) * 1000,
-                finish_reason=choice.get("finish_reason"),
+                finish_reason=choice.get(
+                    "finish_reason"
+                ),
                 tool_calls=tool_calls
             )
 
             record.update({
                 "status": "success",
-                "prompt_tokens": result.prompt_tokens,
-                "completion_tokens": result.completion_tokens,
-                "finish_reason": result.finish_reason,
-                "tool_call_count": len(tool_calls)
+                "prompt_tokens":
+                    result.prompt_tokens,
+
+                "completion_tokens":
+                    result.completion_tokens,
+
+                "finish_reason":
+                    result.finish_reason,
+
+                "tool_call_count":
+                    len(tool_calls)
             })
 
             return result
 
         except Exception as exc:
 
-            record["error_type"] = type(exc).__name__
+            record["error_type"] = (
+                type(exc).__name__
+            )
 
             raise
 
         finally:
 
             record["latency_ms"] = round(
-                (
-                    time.perf_counter() - start
-                ) * 1000,
+                (time.perf_counter() - start) * 1000,
                 2
             )
 
